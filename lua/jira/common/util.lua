@@ -71,9 +71,25 @@ M.format_time = function(seconds)
   return ("%.1f"):format(hours)
 end
 
+local function mention_label(attrs)
+  if type(attrs) == "table" then
+    for _, key in ipairs({ "text", "displayName" }) do
+      local value = attrs[key]
+      if type(value) == "string" then
+        local name = vim.trim(value):gsub("^@%s*", "")
+        if name ~= "" and name ~= attrs.id then
+          return "@" .. name
+        end
+      end
+    end
+  end
+  return "@user"
+end
+
 ---@param node table|string
+---@param show_mentions? boolean
 ---@return string parsed_adf
-local function parse_adf(node)
+local function parse_adf(node, show_mentions)
   if not node then
     return ""
   end
@@ -86,6 +102,9 @@ local function parse_adf(node)
   -- Handle table structure
   if type(node) ~= "table" or vim.tbl_isempty(node) then
     return ""
+  end
+  if show_mentions and node.type == "mention" then
+    return mention_label(node.attrs)
   end
   if node.type == "hardBreak" then
     return "\n"
@@ -124,8 +143,20 @@ local function parse_adf(node)
   end
 
   local parts = {}
+  local previous_mention = false
   for _, child in ipairs(node.content) do
-    table.insert(parts, parse_adf(child))
+    local part = parse_adf(child, show_mentions)
+    if part ~= "" then
+      local mention = show_mentions and type(child) == "table" and child.type == "mention"
+      if
+        (mention and (previous_mention or vim.fn.match(parts[#parts] or "", [[\k$]]) >= 0))
+        or (previous_mention and vim.fn.match(part, [[^\k]]) >= 0)
+      then
+        table.insert(parts, " ")
+      end
+      table.insert(parts, part)
+      previous_mention = mention
+    end
   end
   local joined = table.concat(parts, "")
 
@@ -141,14 +172,14 @@ local function parse_adf(node)
   if node.type == "bulletList" then
     local list_parts = {}
     for _, child in ipairs(node.content) do
-      table.insert(list_parts, "- " .. parse_adf(child))
+      table.insert(list_parts, "- " .. parse_adf(child, show_mentions))
     end
     return table.concat(list_parts, "") .. "\n"
   end
   if node.type == "orderedList" then
     local list_parts = {}
     for i, child in ipairs(node.content) do
-      table.insert(list_parts, i .. ". " .. parse_adf(child))
+      table.insert(list_parts, i .. ". " .. parse_adf(child, show_mentions))
     end
     return table.concat(list_parts, "") .. "\n"
   end
@@ -166,8 +197,9 @@ local function parse_adf(node)
 end
 
 ---@param adf? table|string
+---@param show_mentions? boolean Only for display. Editors cannot round-trip mentions.
 ---@return string
-function M.adf_to_markdown(adf)
+function M.adf_to_markdown(adf, show_mentions)
   if not adf or adf == vim.NIL then
     return ""
   end
@@ -179,7 +211,7 @@ function M.adf_to_markdown(adf)
 
   -- Handle ADF structure (v3 API)
   if type(adf) == "table" then
-    return parse_adf(adf)
+    return parse_adf(adf, show_mentions)
   end
 
   return ""

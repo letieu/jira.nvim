@@ -43,6 +43,46 @@ T["util"]["strim"] = function()
   MiniTest.expect.equality(child.lua_get([[M.strim("\n hello world \t")]]), "hello world")
 end
 
+T["util"]["adf_to_markdown"] = MiniTest.new_set()
+
+T["util"]["adf_to_markdown"]["shows mentions only in display mode"] = function()
+  child.lua([[
+    M = require("jira.common.util")
+    doc = { type = "doc", version = 1, content = {
+      { type = "paragraph", content = {
+        { type = "text", text = "Ask" },
+        { type = "mention", attrs = { id = "id1", text = "@Jo Lee" } },
+        { type = "mention", attrs = { id = "id2", text = "小林" } },
+        { type = "text", text = "today，" },
+        { type = "mention", attrs = { text = "@吴" } },
+        { type = "text", text = "。" },
+      } },
+    } }
+  ]])
+  MiniTest.expect.equality(child.lua_get([[M.adf_to_markdown(doc, true)]]), "Ask @Jo Lee @小林 today，@吴。\n\n")
+  MiniTest.expect.equality(child.lua_get([[M.adf_to_markdown(doc)]]), "Asktoday，。\n\n")
+end
+
+T["util"]["adf_to_markdown"]["never falls back to account IDs"] = function()
+  child.lua([[
+    M = require("jira.common.util")
+    paragraph = { type = "paragraph", content = {
+      { type = "mention", attrs = { text = vim.NIL, displayName = "周一" } },
+      { type = "text", text = ", " },
+      { type = "mention", attrs = { id = "id1" } },
+      { type = "mention", attrs = { id = "id2", text = "@ id2" } },
+      { type = "mention", attrs = vim.NIL },
+      { type = "mention" },
+    } }
+  ]])
+  MiniTest.expect.equality(
+    child.lua_get([[M.adf_to_markdown(paragraph, true)]]),
+    "@周一, @user @user @user @user\n\n"
+  )
+  MiniTest.expect.equality(child.lua_get([[M.adf_to_markdown("Hello @Jo", true)]]), "Hello @Jo")
+  MiniTest.expect.equality(child.lua_get([[M.adf_to_markdown(vim.NIL, true)]]), "")
+end
+
 T["util"]["markdown_to_adf"] = MiniTest.new_set()
 
 T["util"]["markdown_to_adf"]["should convert simple text to ADF"] = function()

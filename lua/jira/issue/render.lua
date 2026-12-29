@@ -93,7 +93,7 @@ function M.render_content()
     table.insert(lines, "")
 
     if fields.description then
-      local md = util.adf_to_markdown(fields.description)
+      local md = util.adf_to_markdown(fields.description, true)
       for line in md:gmatch("[^\r\n]+") do
         table.insert(lines, line)
       end
@@ -156,7 +156,7 @@ function M.render_content()
         })
 
         if comment.body then
-          local c_md = util.adf_to_markdown(comment.body)
+          local c_md = util.adf_to_markdown(comment.body, true)
           local body_lines = vim.split(c_md, "\n")
           while #body_lines > 0 and body_lines[#body_lines] == "" do
             table.remove(body_lines)
